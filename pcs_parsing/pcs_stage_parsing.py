@@ -241,17 +241,21 @@ def fetch_rider_pcs_id(rider_url):
     return pcs_ids[rider_url]
 
 
-def cache_rider_team(rider_url, team):
+def cache_rider_team(rider_url, team, year):
+    year_str = str(year)
     with open(rider_team_cache, 'r', encoding='utf-8') as f:
         rider_teams = json.load(f)
 
-    if rider_url in rider_teams:
+    if year_str in rider_teams and rider_url in rider_teams[year_str]:
         return
 
-    rider_teams[rider_url] = team
+    if year_str not in rider_teams:
+        rider_teams[year_str] = {}
+
+    rider_teams[year_str][rider_url] = team
 
     with open(rider_team_cache, 'w', encoding='utf-8') as f:
-        json.dump(rider_teams, f, indent=2)
+        json.dump(rider_teams, f, indent=2, ensure_ascii=False)
 
 
 def fetch_stage_result_components(html_content, stage_number: int):
@@ -412,7 +416,7 @@ def fetch_stage_results(html_content, tdf_year: int, stage_number: int):
                 team_name = team_a.get_text(strip=True) if team_a else cell_text("Team")
                 team_wiki_id = get_team_wikidata_id(team_name, tdf_year)
                 if rider_url:
-                    cache_rider_team(rider_url, team_name)
+                    cache_rider_team(rider_url, team_name, tdf_year)
 
                 # 6. Bonus
                 bonis_td = row.find("td", class_="ar cu600")

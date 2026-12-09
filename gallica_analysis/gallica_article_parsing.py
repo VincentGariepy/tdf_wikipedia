@@ -1,15 +1,13 @@
-import base64
-import os
 import json
 import time as time_sleep
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
-from google import genai
-from google.genai import types, interactions
+from google.genai import types
 from curl_cffi import requests as cffi_requests
 
 import tqdm
 from pcs_parsing.pcs_stage_parsing import create_stage_fetch_urls, parse_html_for_metadata
+from utils.gemini_utils import create_inlined_request, gemini_batch_request, get_response_with_model
 from utils.web_parsing_utils import get_bs_html
 
 SOURCES = ['equipe', 'figaro', 'franc_tireur', 'humanite', 'liberation']
@@ -21,17 +19,9 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Referer": "https://gallica.bnf.fr/"
 }
-API_KEY = os.getenv("GOOGLE_AI_WIKI_KEY")
 GEMINI_EXTRACTION_MODEL = "gemini-3.8-flash"
-EXTRACTION_CONFIG = types.GenerateContentConfig(
-    thinking_config=types.ThinkingConfig(
-        thinking_level=types.ThinkingLevel.MEDIUM, # or low if not available, maybe go back to 3.8 for lower cost since less thinking
-    ),
-)
-EXTRACTION_CONFIG_INTERACTIONS = interactions.GenerationConfig(
-    thinking_config="low",
-)
-
+GEMINI_EXTRACTION_THINKING_LEVEL = "medium"
+GEMINI_EXTRACTION_INTERACTION_THINKING_LEVEL = "low"
 
 article_date_cache = 'gallica_analysis/cache/tdf_article_dates.json'
 ark_cache = 'gallica_analysis/cache/ark_ids/{journal}_ark_ids.json'
@@ -143,29 +133,17 @@ def get_article_data(ark_id: str, page_num: int) -> bytes:
             continue
     
 def parse_article_page_gemini(ark_id: str, page_num: int, source: str) -> str:
-    client = genai.Client(api_key=API_KEY)
+    prompt = extract_prompt.format(journal_name=journal_metadata["journal"][source]["full_name"])
 
     for r in range(3):  # Retry up to 3 times
         try:
             bytes_data = get_article_data(ark_id, page_num)
-            b64_data = base64.b64encode(bytes_data).decode("utf-8")
-
-            # Send inline image interaction
-            interaction = client.interactions.create(
-                model=GEMINI_EXTRACTION_MODEL,
-                generation_config=EXTRACTION_CONFIG_INTERACTIONS,
-                input=[
-                    {
-                        "type": "image",
-                        "data": b64_data,
-                        "mime_type": "image/jpeg",
-                        "media_resolution": "utlra-high",
-                    },
-                    {"type": "text", 
-                     "text": extract_prompt.format(journal_name=journal_metadata["journal"][source]["full_name"])}
-                ]
+            return get_response_with_model(
+                reference_model=GEMINI_EXTRACTION_MODEL,
+                prompt=prompt,
+                thinking_level=GEMINI_EXTRACTION_INTERACTION_THINKING_LEVEL,
+                image_bytes=bytes_data,
             )
-            return interaction.output_text
         except Exception as e:
             if r < 2:
                 time_sleep.sleep(120)
@@ -220,50 +198,18 @@ def add_full_article_batch(ark_id: str, date: str, stage_num: int, source: str, 
 
     num_pages = get_num_pages_article(ark_id)
 
+    prompt = extract_prompt.format(journal_name=journal_metadata["journal"][source]["full_name"])
     for page_num in range(1, num_pages + 1):
         image_bytes = get_article_data(ark_id, page_num)
 
         requests.append(
-            types.InlinedRequest(
-                contents=[
-                    types.Part.from_bytes(
-                        data=image_bytes,
-                        mime_type="image/jpeg",
-                        media_resolution=types.PartMediaResolutionLevel.MEDIA_RESOLUTION_ULTRA_HIGH,
-                    ),
-                    extract_prompt.format(journal_name=journal_metadata["journal"][source]["full_name"]),
-                ],
-                config=EXTRACTION_CONFIG,
-                metadata={"ark_id": ark_id, "page_num": str(page_num)}
+            create_inlined_request(
+                prompt=prompt,
+                thinking_level=GEMINI_EXTRACTION_THINKING_LEVEL,
+                image_bytes=image_bytes,
+                metadata={"ark_id": ark_id, "page_num": str(page_num)},
             )
         )
-
-def request_batch_extraction(requests: list[types.InlinedRequest], source: str) -> list[types.InlinedResponse]:
-    client = genai.Client(api_key=API_KEY)
-
-    batch_job = client.batches.create(
-        model=GEMINI_EXTRACTION_MODEL,
-        src=requests,
-        config={"display_name": f"{source}-transcripton-batch"}
-    )
-
-    print(f"Batch job created: {batch_job.name} (State: {batch_job.state})")
-
-    # 4. Poll until completed
-    while batch_job.state not in (
-        types.JobState.JOB_STATE_SUCCEEDED,
-        types.JobState.JOB_STATE_FAILED,
-        types.JobState.JOB_STATE_CANCELLED,
-    ):
-        print(f"Current state: {batch_job.state}... waiting 60s")
-        time_sleep.sleep(60)
-        batch_job = client.batches.get(name=batch_job.name)
-
-    if batch_job.state == types.JobState.JOB_STATE_SUCCEEDED:
-        return batch_job.dest.inlined_responses
-
-    else:
-        raise(f"Job failed with error: {batch_job.error}")
 
 def process_batch_requests(responses: list[types.InlinedResponse], ark_id: str, year: int, date: str, stage_num: int, source: str, overwrite: bool):
     assert source in SOURCES
@@ -309,7 +255,11 @@ def parse_articles_for_tdf_year_batch(tdf_year: int, sources: list[str], overwri
 
         if not batch_requests:
             continue
-        batch_response = request_batch_extraction(batch_requests, source)
+        batch_response = gemini_batch_request(
+            batch_requests,
+            GEMINI_EXTRACTION_MODEL,
+            f"{source}-transcription-batch",
+        )
 
         for stage_num, date in tqdm.tqdm(enumerate(tdf_dates, start=1), "Processing batch"):
             ark_id = get_article_ark_id(date, source)

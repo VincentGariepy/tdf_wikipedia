@@ -1,16 +1,24 @@
-import requests
+from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Accept-Language": "en-US,en;q=0.9",
-}
 
-def get_bs_html(url, headers=HEADERS):
-    response = requests.get(url, headers=headers)
-    if response.status_code == 200:
-        return BeautifulSoup(response.text, "lxml")
-    else:
-        raise Exception(f"Failed to fetch URL: {url}, Status Code: {response.status_code}, Response: {response.text}")
+def _fetch_html_in_thread(url: str) -> str:
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=False)
+        page = browser.new_page()
+        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(5000)
+        html = page.content()
+        browser.close()
+    return html
 
-    
+
+def get_bs_html(url: str) -> BeautifulSoup:
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        html = executor.submit(_fetch_html_in_thread, url).result()
+
+    if "Just a moment..." in html:
+        raise Exception(f"Cloudflare challenge still active on {url}")
+
+    return BeautifulSoup(html, "lxml")
