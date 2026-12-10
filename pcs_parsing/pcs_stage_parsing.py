@@ -1,6 +1,8 @@
 import pandas as pd
 import re
 import json
+import time as time_sleep
+from deep_translator import MyMemoryTranslator
 
 from utils.web_parsing_utils import get_bs_html
 from wikidata_functions.wikidata_get_info import get_rider_wikidata_id, get_stage_wikidata_id, get_team_wikidata_id
@@ -16,7 +18,8 @@ PROFILES = {
 }
 
 pcs_id_cache = "pcs_parsing/cache/pcs_id_rider_cache.json"
-rider_team_cache = "pcs_parsing/cache/rider_team_cache.json"
+rider_info_cache = "pcs_parsing/cache/rider_info_cache.json"
+team_translation_cache = "pcs_parsing/cache/team_translations.json"
 
 
 def _format_rider_name(raw_name: str) -> str:
@@ -240,21 +243,49 @@ def fetch_rider_pcs_id(rider_url):
 
     return pcs_ids[rider_url]
 
+def get_team_translation(team_name: str) -> str:
+    with open(team_translation_cache, 'r', encoding='utf-8') as f:
+        team_translations = json.load(f)
+
+    if team_name in team_translations:
+        return team_translations[team_name]
+
+    translator = MyMemoryTranslator(source="en-GB", target="fr-FR")  # or target="en"
+
+    parts = [translator.translate(part.strip()) for part in team_name.split("/")]
+
+    time_sleep.sleep(1)
+
+    team_translations[team_name] = '/'.join(parts)
+
+    with open(team_translation_cache, 'w', encoding='utf-8') as f:
+        json.dump(team_translations, f, indent=2, ensure_ascii=False)
+
+    return team_translations[team_name]
 
 def cache_rider_team(rider_url, team, year):
+    rider_index = rider_url.split('/')[-1]
     year_str = str(year)
-    with open(rider_team_cache, 'r', encoding='utf-8') as f:
+    with open(rider_info_cache, 'r', encoding='utf-8') as f:
         rider_teams = json.load(f)
 
-    if year_str in rider_teams and rider_url in rider_teams[year_str]:
+    if year_str in rider_teams and\
+        rider_index in rider_teams[year_str] and\
+            "team" in rider_teams[year_str][rider_index]:
         return
 
     if year_str not in rider_teams:
         rider_teams[year_str] = {}
 
-    rider_teams[year_str][rider_url] = team
+    translated_team = get_team_translation(team)
 
-    with open(rider_team_cache, 'w', encoding='utf-8') as f:
+    if rider_index not in rider_teams[year_str]:
+        rider_teams[year_str][rider_index] = {"team": translated_team}
+
+    if type(rider_teams[year_str][rider_index]) == dict:
+        rider_teams[year_str][rider_index]["team"] = translated_team
+
+    with open(rider_info_cache, 'w', encoding='utf-8') as f:
         json.dump(rider_teams, f, indent=2, ensure_ascii=False)
 
 
@@ -403,7 +434,7 @@ def fetch_stage_results(html_content, tdf_year: int, stage_number: int):
                     rider_url = None
 
                 rider_pcs_id = fetch_rider_pcs_id(rider_url) if rider_url else None
-                rider_wikidata_id = get_rider_wikidata_id(rider_pcs_id) if rider_pcs_id else None
+                rider_wikidata_id = get_rider_wikidata_id(rider_pcs_id, tdf_year) if rider_pcs_id else None
 
                 if row.find("span", class_=['svg_shirt', 'mx4'], attrs={'data-color': 'yellow'}) is not None:
                     yellow_jersey_holder_wikidata_id = rider_wikidata_id

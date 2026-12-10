@@ -21,15 +21,58 @@ SELECT DISTINCT ?item ?itemLabel WHERE {
 '''
 
 rider_wikidata_id_cache = 'wikidata_functions/wiki_id_rider_cache.json'
+pcs_id_cache = "pcs_parsing/cache/pcs_id_rider_cache.json"
+rider_info_cache = "pcs_parsing/cache/rider_info_cache.json"
 
 with open("wikidata_functions/team_wiki_id.json", "r", encoding="utf-8") as file:
     team_wiki_data_id = json.load(file)
 
-def get_rider_wikidata_id(rider_pcs_id: str):
+def is_cache_rider_name(rider_pcs_id: str, year: int) -> str:
+    with open(pcs_id_cache, 'r', encoding='utf-8') as f:
+        rider_ids = json.load(f)
+    switched_rider_ids = dict((v,k) for k,v in rider_ids.items())
+
+    if rider_pcs_id not in switched_rider_ids:
+        return
+
+    rider_index = switched_rider_ids[rider_pcs_id].split('/')[-1]
+
+    year_str = str(year)
+
+    with open(rider_info_cache, 'r', encoding='utf-8') as f:
+        rider_info = json.load(f)
+
+    if year_str in rider_info and\
+        rider_index in rider_info[year_str] and\
+            "full_name" in rider_info[year_str][rider_index]:
+        return None
+    return rider_index
+
+def add_cache_rider_name(rider_index: str, full_name: str, year: int):
+    year_str = str(year)
+    with open(rider_info_cache, 'r', encoding='utf-8') as f:
+            rider_info = json.load(f)
+
+    if year_str not in rider_info:
+        rider_info[year_str] = {}
+
+    if rider_index not in rider_info[year_str]:
+        rider_info[year_str][rider_index] = {"full_name": full_name, "last_name": full_name.split(' ')[1:]}
+
+    if type(rider_info[year_str][rider_index]) == dict:
+        rider_info[year_str][rider_index]["full_name"] = full_name
+        rider_info[year_str][rider_index]["last_name"] = ' '.join(full_name.split(' ')[1:])
+
+    with open(rider_info_cache, 'w', encoding='utf-8') as f:
+        json.dump(rider_info, f, indent=2, ensure_ascii=False)
+
+def get_rider_wikidata_id(rider_pcs_id: str, year: int) -> str:
     with open(rider_wikidata_id_cache, 'r', encoding='utf-8') as f:
             wikidata_ids = json.load(f)
 
-    if rider_pcs_id in wikidata_ids:
+    in_wikidata = rider_pcs_id in wikidata_ids
+    rider_index = is_cache_rider_name(rider_pcs_id, year)
+    if in_wikidata and rider_index is None:
         return wikidata_ids[rider_pcs_id]
     
     max_retries = 3
@@ -44,10 +87,16 @@ def get_rider_wikidata_id(rider_pcs_id: str):
                 timeout=10
             )
             wikidata_id = r.json()['results']['bindings'][0]['item']['value'].split('/')[-1]
-            wikidata_ids[rider_pcs_id] = wikidata_id
+            full_name = r.json()['results']['bindings'][0]['itemLabel']['value']
 
-            with open(rider_wikidata_id_cache, 'w', encoding='utf-8') as f:
-                json.dump(wikidata_ids, f, indent=2)
+            if not in_wikidata:
+                wikidata_ids[rider_pcs_id] = wikidata_id
+
+                with open(rider_wikidata_id_cache, 'w', encoding='utf-8') as f:
+                    json.dump(wikidata_ids, f, indent=2)
+
+            if rider_index is not None:
+                add_cache_rider_name(rider_index, full_name, year)
 
             return wikidata_id
         except Exception:
