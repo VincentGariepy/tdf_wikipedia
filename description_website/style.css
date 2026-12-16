@@ -275,6 +275,7 @@ body {
 
 .column-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -542,7 +543,8 @@ body {
    Detailed Description Typography
    ========================================================================== */
 
-#detailed-description-content h2 {
+#detailed-description-content h2,
+#short-summary-content h2 {
     font-size: 1.25rem;
     font-weight: 800;
     color: var(--color-dark);
@@ -551,7 +553,8 @@ body {
     border-bottom: 2px solid var(--color-border-subtle);
 }
 
-#detailed-description-content h3 {
+#detailed-description-content h3,
+#short-summary-content h3 {
     font-size: 1.05rem;
     font-weight: 700;
     color: var(--color-dark-surface);
@@ -561,7 +564,8 @@ body {
     gap: 8px;
 }
 
-#detailed-description-content h3::before {
+#detailed-description-content h3::before,
+#short-summary-content h3::before {
     content: "";
     display: inline-block;
     width: 4px;
@@ -570,14 +574,16 @@ body {
     border-radius: 2px;
 }
 
-#detailed-description-content p {
+#detailed-description-content p,
+#short-summary-content p {
     margin: 0 0 14px;
     color: var(--color-text-secondary);
     line-height: 1.7;
     font-size: 0.95rem;
 }
 
-#detailed-description-content p:last-child {
+#detailed-description-content p:last-child,
+#short-summary-content p:last-child {
     margin-bottom: 0;
 }
 

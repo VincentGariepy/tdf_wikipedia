@@ -7,15 +7,17 @@ from typesafe_sdk import TypeSafeClient, Noul
 
 from gallica_analysis.gallica_article_parsing import SOURCES
 from gallica_analysis.gallica_article_sources import get_source_article, build_full_source
+from gallica_analysis.paths import (
+    ARK_IDS_CACHE_PATH,
+    CLEAN_ARTICLES_DIR,
+    FULL_ARTICLES_DIR,
+    JOURNAL_METADATA_PATH,
+)
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 
-ark_ids_cache_paths = 'gallica_analysis/cache/ark_ids/{journal}_ark_ids.json'
-article_paths = 'gallica_analysis/analysis_outputs/full_articles/{journal}/{year}/'
-clean_article_paths = 'gallica_analysis/analysis_outputs/clean_articles/{journal}/{year}/'
-
-with open('gallica_analysis/journal_metadata.json', 'r', encoding='utf-8') as f:
+with open(JOURNAL_METADATA_PATH, 'r', encoding='utf-8') as f:
     journal_metadata = json.load(f)
 
 def clean_article(article_text: str, year: int, date: str, source: str) -> str:
@@ -28,7 +30,7 @@ def clean_article(article_text: str, year: int, date: str, source: str) -> str:
         base_url=OPENROUTER_BASE_URL
     )
 
-    ark_ids_cache_path = ark_ids_cache_paths.format(journal=source)
+    ark_ids_cache_path = ARK_IDS_CACHE_PATH.format(journal=source)
 
     with open(ark_ids_cache_path, 'r', encoding='utf-8') as f:
         ark_id_cache = json.load(f)
@@ -77,8 +79,8 @@ def clean_article(article_text: str, year: int, date: str, source: str) -> str:
 def clean_tdf_articles(year: int, overwrite: bool, source: str):
     assert source in SOURCES
     
-    article_dir = article_paths.format(journal=source, year=year)
-    clean_article_dir = clean_article_paths.format(journal=source, year=year)
+    article_dir = FULL_ARTICLES_DIR.format(journal=source, year=year)
+    clean_article_dir = CLEAN_ARTICLES_DIR.format(journal=source, year=year)
 
     for filename in tqdm.tqdm(os.listdir(article_dir), desc=f"Processing articles for {year}"):
         if filename.endswith(".txt"):

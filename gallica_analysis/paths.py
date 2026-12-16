@@ -1,0 +1,15 @@
+JOURNAL_METADATA_PATH = "gallica_analysis/journal_metadata.json"
+ANALYSIS_PROMPTS_PATH = "gallica_analysis/analysis_prompts.yaml"
+
+ARTICLE_DATE_CACHE_PATH = "gallica_analysis/cache/tdf_article_dates.json"
+ARK_IDS_CACHE_PATH = "gallica_analysis/cache/ark_ids/{journal}_ark_ids.json"
+RIDER_INFO_CACHE_PATH = "pcs_parsing/cache/rider_info_cache.json"
+
+FULL_ARTICLES_DIR = "gallica_analysis/analysis_outputs/full_articles/{journal}/{year}"
+FULL_ARTICLE_FILE_PATH = f"{FULL_ARTICLES_DIR}/{{date}}_stage_{{stage_num}}.txt"
+CLEAN_ARTICLES_DIR = "gallica_analysis/analysis_outputs/clean_articles/{journal}/{year}"
+DETAILED_DESCRIPTIONS_DIR = "gallica_analysis/analysis_outputs/descriptions/detailed_descriptions/{year}"
+FORMATTED_DESCRIPTIONS_DIR = "gallica_analysis/analysis_outputs/descriptions/formatted_descriptions/{year}"
+SOURCED_DESCRIPTIONS_DIR = "gallica_analysis/analysis_outputs/descriptions/sourced_descriptions/{year}"
+SHORT_SUMMARIES_DIR = "gallica_analysis/analysis_outputs/short_summaries/short_summaries/{year}"
+FORMATTED_SHORT_SUMMARIES_DIR = "gallica_analysis/analysis_outputs/short_summaries/formatted_short_summaries/{year}"

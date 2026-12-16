@@ -6,18 +6,20 @@ import yaml
 from google.genai import types
 
 from gallica_analysis.gallica_article_parsing import SOURCES
+from gallica_analysis.paths import (
+    ANALYSIS_PROMPTS_PATH,
+    CLEAN_ARTICLES_DIR,
+    DETAILED_DESCRIPTIONS_DIR,
+    JOURNAL_METADATA_PATH,
+    RIDER_INFO_CACHE_PATH,
+    SHORT_SUMMARIES_DIR,
+)
 from utils.gemini_utils import create_inlined_request, gemini_batch_request
 
-article_paths = 'gallica_analysis/analysis_outputs/full_articles/{journal}/{year}/'
-clean_article_paths = 'gallica_analysis/analysis_outputs/clean_articles/{journal}/{year}/'
-detailed_description_paths = 'gallica_analysis/analysis_outputs/descriptions/detailed_descriptions/{year}/'
-short_summary_paths = 'gallica_analysis/analysis_outputs/short_summaries/short_summaries/{year}'
-rider_info_cache = 'pcs_parsing/cache/rider_info_cache.json'
-
-with open('gallica_analysis/journal_metadata.json', 'r', encoding='utf-8') as f:
+with open(JOURNAL_METADATA_PATH, 'r', encoding='utf-8') as f:
     journal_metadata = json.load(f)
 
-with open("gallica_analysis/analysis_prompts.yaml", "r") as file:
+with open(ANALYSIS_PROMPTS_PATH, "r") as file:
     prompt_config = yaml.safe_load(file)
 
 def create_stage_summary_request(year: int, stage_num: int, article_texts: dict[str, str]) ->  list[types.InlinedRequest]:
@@ -33,7 +35,7 @@ def create_stage_summary_request(year: int, stage_num: int, article_texts: dict[
         articles_text += f"{source_full_name} : \n\n\n {re.sub(r"^Source\s*:.*(?:\r?\n)?", "", article_text, flags=re.MULTILINE)}"
         articles_text += "\n\n=================\n"
 
-    with open(rider_info_cache, 'r', encoding='utf-8') as f:
+    with open(RIDER_INFO_CACHE_PATH, 'r', encoding='utf-8') as f:
         rider_info = json.load(f)
 
     rider_names = rider_info[str(year)].keys()
@@ -51,7 +53,7 @@ def create_stage_summary_request(year: int, stage_num: int, article_texts: dict[
     return create_inlined_request(prompt, year, stage_num, description_config["thinking_level"])
 
 def create_stage_short_summary_request(year: int, stage_num: int) ->  list[types.InlinedRequest]:
-    detailed_description_path = os.path.join(detailed_description_paths.format(year=year), f"stage_{stage_num}.html")
+    detailed_description_path = os.path.join(DETAILED_DESCRIPTIONS_DIR.format(year=year), f"stage_{stage_num}.html")
 
     with open(detailed_description_path, 'r', encoding='utf-8') as f:
         detailed_descriptions = f.read()
@@ -89,9 +91,9 @@ def process_batch_requests(responses: list[types.InlinedResponse], year: int, ye
 def get_all_articles(year: int, stage: int, sources: list[str]) -> dict[str, str]:
     articles = {}
     for source in sources:
-        article_path = f"{clean_article_paths.format(journal=source, year=year)}/stage_{stage}.txt"
+        article_path = os.path.join(CLEAN_ARTICLES_DIR.format(journal=source, year=year), f"stage_{stage}.txt")
         if not os.path.exists(article_path):
-            article_path = f"{clean_article_paths.format(journal=source, year=year)}/stage_{stage+1}.txt"
+            article_path = os.path.join(CLEAN_ARTICLES_DIR.format(journal=source, year=year), f"stage_{stage+1}.txt")
             if not os.path.exists(article_path):
                 continue
 
@@ -104,7 +106,7 @@ def create_stage_summaries_for_year(year: int, overwrite: bool, sources: list[st
     if test:
         stages = 2
 
-    description_year_path = detailed_description_paths.format(year=year)
+    description_year_path = DETAILED_DESCRIPTIONS_DIR.format(year=year)
 
     summary_requests = []
     for stage in tqdm.tqdm(range(1,stages+1), desc=f"Creating stage summaries for {year}"):
@@ -130,7 +132,7 @@ def create_stage_short_summaries_for_year(year: int, overwrite: bool, stages: in
     if test:
         stages = 2
 
-    short_summary_year_path = short_summary_paths.format(year=year)
+    short_summary_year_path = SHORT_SUMMARIES_DIR.format(year=year)
 
     summary_requests = []
     for stage in tqdm.tqdm(range(1,stages+1), desc=f"Creating stage short summaries for {year}"):

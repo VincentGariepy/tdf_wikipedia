@@ -11,20 +11,22 @@ from functools import partial
 
 from gallica_analysis.gallica_article_parsing import parse_str_index_datetime, SOURCES
 from gallica_analysis.gallica_article_analysis import get_all_articles
+from gallica_analysis.paths import (
+    ANALYSIS_PROMPTS_PATH,
+    DETAILED_DESCRIPTIONS_DIR,
+    FORMATTED_DESCRIPTIONS_DIR,
+    JOURNAL_METADATA_PATH,
+    RIDER_INFO_CACHE_PATH,
+    SOURCED_DESCRIPTIONS_DIR,
+    SHORT_SUMMARIES_DIR,
+    FORMATTED_SHORT_SUMMARIES_DIR
+)
 from utils.gemini_utils import get_response_with_model
 
-with open("gallica_analysis/analysis_prompts.yaml", "r") as file:
+with open(ANALYSIS_PROMPTS_PATH, "r") as file:
     prompt_config = yaml.safe_load(file)
 
-article_paths = 'gallica_analysis/analysis_outputs/full_articles/{journal}/{year}/'
-detailed_description_paths = 'gallica_analysis/analysis_outputs/descriptions/detailed_descriptions/{year}/'
-detailed_sourced_description_paths = 'gallica_analysis/analysis_outputs/descriptions/sourced_descriptions/{year}/'
-short_summary_paths = 'gallica_analysis/analysis_outputs/short_summaries/short_summaries/{year}'
-formatted_short_summary_paths = 'gallica_analysis/analysis_outputs/short_summaries/formatted/short_summaries/{year}'
-rider_info_cache = 'pcs_parsing/cache/rider_info_cache.json'
-
-
-with open('gallica_analysis/journal_metadata.json', 'r', encoding='utf-8') as f:
+with open(JOURNAL_METADATA_PATH, 'r', encoding='utf-8') as f:
     journal_metadata = json.load(f)
 
 
@@ -160,28 +162,37 @@ def source_description(description: str, article_sources: dict[str, str]) -> str
     return re.sub(pattern, callback, description)
 
 def replace_name(rider_info: dict, already_mentioned: set, add_wiki_links: bool, match: str) -> str:
-    rider_index = match.split('/')[-1]
+    rider_index = match.group(2)
     is_already_mentioned = (rider_index in already_mentioned)
+
+    if rider_index not in rider_info:
+        for i in range(5):
+            if f"{rider_index}-{i}" in rider_info:
+                rider_index = f"{rider_index}-{i}"
+
     rider_info_match = rider_info[rider_index]
+
+    if not is_already_mentioned:
+        already_mentioned.add(rider_index)
 
     if add_wiki_links:
         if is_already_mentioned:
             return f"{rider_info_match['last_name']} ({rider_info_match['team']})"
         else:
-            return f"[[{rider_info_match['ful_name']}]] ({rider_info_match['team']})"
+            return f"[[{rider_info_match['full_name']}]] ({rider_info_match['team']})"
     else:
         if is_already_mentioned:
             return f"{rider_info_match['last_name']} ({rider_info_match['team']})"
         else:
-            return f"{rider_info_match['ful_name']} ({rider_info_match['team']})"
+            return f"{rider_info_match['full_name']} ({rider_info_match['team']})"
 
 def add_names(year: int, text: str, add_wiki_links: bool) -> str:
-    with open(rider_info_cache, mode='r', encoding='utf-8') as f:
+    with open(RIDER_INFO_CACHE_PATH, mode='r', encoding='utf-8') as f:
         rider_info = json.load(f)
 
     already_mentioned = set()
 
-    pattern = r"\breplace/[A-Za-z]+(?:-[A-Za-z]+)*\b"
+    pattern = r"(`?)\breplace/([^\W\d_]+(?:-[^\W\d_]+)*)\b\1"
 
     callback = partial(replace_name, rider_info[str(year)], already_mentioned, add_wiki_links)
     return re.sub(pattern, callback, text) 
@@ -189,14 +200,15 @@ def add_names(year: int, text: str, add_wiki_links: bool) -> str:
 def add_sources_description(year: int, overwrite: bool, sources: List[str]):
     assert set(sources).issubset(SOURCES)
 
-    description_dir = detailed_description_paths.format(year=year)
-    sourced_description_dir = detailed_sourced_description_paths.format(year=year)
+    description_dir = DETAILED_DESCRIPTIONS_DIR.format(year=year)
+    formatted_dir = FORMATTED_DESCRIPTIONS_DIR.format(year=year)
+    sourced_description_dir = SOURCED_DESCRIPTIONS_DIR.format(year=year)
 
     for filename in tqdm.tqdm(os.listdir(description_dir), desc=f"Adding sources to stage summaries for {year}"):
         if filename.endswith(".html"):
             stage_num = int(filename.split("_")[-1].split(".")[0])
             description_path = os.path.join(description_dir, filename)
-
+            formatted_path = os.path.join(formatted_dir, filename)
             sourced_description_path = os.path.join(sourced_description_dir, f"stage_{stage_num}.html")
 
             if not overwrite and os.path.exists(sourced_description_path):
@@ -214,8 +226,28 @@ def add_sources_description(year: int, overwrite: bool, sources: List[str]):
             description_with_names_links = add_names(year, description_text, True)            
             sourced_description = source_description(description_with_names_links, source_dict)
 
-            with open(description_path, 'w', encoding='utf-8') as f:
+            with open(formatted_path, 'w', encoding='utf-8') as f:
                 f.write(description_with_names)
 
             with open(sourced_description_path, 'w', encoding='utf-8') as f:
                 f.write(sourced_description)
+
+def add_names_short_summaries(year: int, overwrite: bool):
+    short_summaries_dir = SHORT_SUMMARIES_DIR.format(year=year)
+    formatted_short_summaries_dir = FORMATTED_SHORT_SUMMARIES_DIR.format(year=year)
+
+    for filename in tqdm.tqdm(os.listdir(short_summaries_dir), desc=f"Adding sources to stage short summaries for {year}"):
+        if filename.endswith(".html"):
+            short_summary_path = os.path.join(short_summaries_dir, filename)
+            formatted_short_summary_path = os.path.join(formatted_short_summaries_dir, filename)
+
+            if not overwrite and os.path.exists(formatted_short_summary_path):
+                continue
+
+            with open(short_summary_path, 'r', encoding='utf-8') as f:
+                short_summary_text = f.read()
+
+            short_summary_with_names = add_names(year, short_summary_text, True)
+
+            with open(formatted_short_summary_path, 'w', encoding='utf-8') as f:
+                f.write(short_summary_with_names)

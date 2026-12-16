@@ -6,6 +6,12 @@ from google.genai import types
 from curl_cffi import requests as cffi_requests
 
 import tqdm
+from gallica_analysis.paths import (
+    ARK_IDS_CACHE_PATH,
+    ARTICLE_DATE_CACHE_PATH,
+    FULL_ARTICLE_FILE_PATH,
+    JOURNAL_METADATA_PATH,
+)
 from pcs_parsing.pcs_stage_parsing import create_stage_fetch_urls, parse_html_for_metadata
 from utils.gemini_utils import create_inlined_request, gemini_batch_request, get_response_with_model
 from utils.web_parsing_utils import get_bs_html
@@ -23,17 +29,13 @@ GEMINI_EXTRACTION_MODEL = "gemini-3.8-flash"
 GEMINI_EXTRACTION_THINKING_LEVEL = "medium"
 GEMINI_EXTRACTION_INTERACTION_THINKING_LEVEL = "low"
 
-article_date_cache = 'gallica_analysis/cache/tdf_article_dates.json'
-ark_cache = 'gallica_analysis/cache/ark_ids/{journal}_ark_ids.json'
-article_paths = 'gallica_analysis/analysis_outputs/full_articles/{journal}/{year}/{date}_stage_{stage_num}.txt'
-
 extract_prompt = """Extract the text from this image. 
                     It is an article page from the {journal_name}, please extract the text and return it as a string.
                     Do not include any additional commentary or information, only return the extracted text.
                     
                     Try and seperate the different sections of the article with "-----"."""
 
-with open('gallica_analysis/journal_metadata.json', 'r', encoding='utf-8') as f:
+with open(JOURNAL_METADATA_PATH, 'r', encoding='utf-8') as f:
     journal_metadata = json.load(f)
 
 def parse_pcs_date(date: str) -> datetime:
@@ -49,7 +51,7 @@ def convert_datetime_to_str_index(date: datetime) -> str:
     return datetime.strftime(date, '%d-%m-%Y')
 
 def get_tdf_stage_article_dates(tdf_year: int) -> list[str]:
-    with open(article_date_cache, 'r', encoding='utf-8') as f:
+    with open(ARTICLE_DATE_CACHE_PATH, 'r', encoding='utf-8') as f:
         article_date_cache_dict = json.load(f)
 
     tdf_year_str = str(tdf_year)
@@ -64,7 +66,7 @@ def get_tdf_stage_article_dates(tdf_year: int) -> list[str]:
                 ) for url in urls]
 
     article_date_cache_dict[tdf_year] = tdf_dates
-    with open(article_date_cache, 'w', encoding='utf-8') as f:
+    with open(ARTICLE_DATE_CACHE_PATH, 'w', encoding='utf-8') as f:
         json.dump(article_date_cache_dict, f, indent=2)
 
     return tdf_dates
@@ -72,7 +74,7 @@ def get_tdf_stage_article_dates(tdf_year: int) -> list[str]:
 def get_article_ark_id(date: str, source: str) -> str:
     assert source in SOURCES
 
-    with open(ark_cache.format(journal=source), 'r', encoding='utf-8') as f:
+    with open(ARK_IDS_CACHE_PATH.format(journal=source), 'r', encoding='utf-8') as f:
         ark_id_cache = json.load(f)
 
     if date in ark_id_cache:
@@ -99,7 +101,7 @@ def get_article_ark_id(date: str, source: str) -> str:
     if date not in ark_id_dict:
         ark_id_dict[date] = None
 
-    with open(ark_cache.format(journal=source), 'w', encoding='utf-8') as f:
+    with open(ARK_IDS_CACHE_PATH.format(journal=source), 'w', encoding='utf-8') as f:
         json.dump(ark_id_cache | ark_id_dict, f, indent=2)
 
     if date in ark_id_dict:
@@ -155,7 +157,7 @@ def parse_full_article(ark_id: str, date: str, stage_num: int, source: str, over
 
     year = parse_str_index_datetime(date).year
 
-    if Path(article_paths.format(journal=source, year=year, date=date, stage_num=stage_num)).exists() and not overwrite:
+    if Path(FULL_ARTICLE_FILE_PATH.format(journal=source, year=year, date=date, stage_num=stage_num)).exists() and not overwrite:
         return
 
     num_pages = get_num_pages_article(ark_id)
@@ -166,7 +168,7 @@ def parse_full_article(ark_id: str, date: str, stage_num: int, source: str, over
         page_text = parse_article_page_gemini(ark_id, page_num, source)
         article_text += f"\n\n--- Page {page_num} ---\n\n{page_text}"
 
-    with open(article_paths.format(journal=source, year=year, date=date, stage_num=stage_num), 'w', encoding='utf-8') as f:
+    with open(FULL_ARTICLE_FILE_PATH.format(journal=source, year=year, date=date, stage_num=stage_num), 'w', encoding='utf-8') as f:
         f.write(article_text)
 
 def parse_articles_for_tdf_year(tdf_year: int, source: str, overwrite: bool = False):
@@ -193,7 +195,7 @@ def add_full_article_batch(ark_id: str, date: str, stage_num: int, source: str, 
 
     year = parse_str_index_datetime(date).year
     
-    if Path(article_paths.format(journal=source, year=year, date=date, stage_num=stage_num)).exists() and not overwrite:
+    if Path(FULL_ARTICLE_FILE_PATH.format(journal=source, year=year, date=date, stage_num=stage_num)).exists() and not overwrite:
         return
 
     num_pages = get_num_pages_article(ark_id)
@@ -214,7 +216,7 @@ def add_full_article_batch(ark_id: str, date: str, stage_num: int, source: str, 
 def process_batch_requests(responses: list[types.InlinedResponse], ark_id: str, year: int, date: str, stage_num: int, source: str, overwrite: bool):
     assert source in SOURCES
 
-    if Path(article_paths.format(journal=source, year=year, date=date, stage_num=stage_num)).exists() and not overwrite:
+    if Path(FULL_ARTICLE_FILE_PATH.format(journal=source, year=year, date=date, stage_num=stage_num)).exists() and not overwrite:
         return
 
     article_pages = []
@@ -233,7 +235,7 @@ def process_batch_requests(responses: list[types.InlinedResponse], ark_id: str, 
     for article in sorted(article_pages):
         article_text += f"\n\n--- Page {article[0]} ---\n\n{article[1]}"
 
-    with open(article_paths.format(journal=source, year=year, date=date, stage_num=stage_num), 'w', encoding='utf-8') as f:
+    with open(FULL_ARTICLE_FILE_PATH.format(journal=source, year=year, date=date, stage_num=stage_num), 'w', encoding='utf-8') as f:
         f.write(article_text)
 
 def parse_articles_for_tdf_year_batch(tdf_year: int, sources: list[str], overwrite: bool = False, test: bool = False):
