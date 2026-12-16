@@ -44,6 +44,7 @@ def get_response_with_model(
         "model": reference_model,
         "generation_config": reference_config,
         "input": inputs,
+        "cache_control": interactions.RequestCacheControl(mode="off"),
     }
     if response_model is not None:
         kwargs["response_format"] = {
@@ -72,7 +73,7 @@ def create_inlined_request(
     config = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(
             thinking_level=GEMINI_THINKING_LEVELS[thinking_level],
-        ),
+        )
     )
 
     contents = []

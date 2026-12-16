@@ -24,6 +24,13 @@ stage_description:
 
     {description_example}
 
+    Here are a few writing instructions to make sure that the structure of your description is perfect :
+    1. Write only about the events that took place during stage.
+    2. Do not write anything related to the context of the stage, there will be a different section for that.
+    3. Do not write anything related to the final GC, Mountains, Points or Teams standings at the end of the stage, there will be a different section for that.
+    4. It is not very relevant to mention the full time of all the finishers of the stage. What is more important is the time gap between the first, second, third etc. groups.
+    5. Some journals might have different times, usually that is due to some of them taking into account time bonification and others not.
+
     Make sure to only cite from available sections. There is no need to add more than 3 sources to a statement/sentence even if multiple articles/newspapers talk about it,
     use only the top 2-3 relevant sources. Instead try and leverage what is different in each newspaper to get a truly complete picture of the stage.
     
@@ -52,6 +59,10 @@ stage_description:
     - Do NOT extrapolate physical or emotional states (e.g., "deux coureurs exténués") unless directly and explicitly cited in the sources.
     5. **Adverb Restraint**:
     - Minimize subjective adverbs (e.g., "vivement", "progressivement", "définitivement"). Only include them if strictly necessary and supported directly by the source material.
+    6. **Rider Name**:
+    - See the reference list below and please only write the lowercase ID style name (add `replace/` in front with no space so it is easy to find with regex) for every rider when mentioning them in the text body, for any titles just use their last name, another process will fill in with the correct full name.
+    {rider_names}
+
 
     Please write the detailed summary in French following these strict neutral encyclopedic constraints and make sure to format it for html.
     
@@ -90,3 +101,53 @@ descripton_example: >
   Le trio de tête continue d'accentuer son avance. Derrière, Vanderstockt et Wagtmans ont pris de l'avance sur un autre groupe de dix poursuivants. Le peloton pointe à 6 min 55 s au km 204[41].
 
   Le sprint final disputé sur la piste du Stade vélodrome de Rennes est remporté par Van Steenbergen qui devance aisément ses compagnons d’échappée et enfile le maillot jaune[41]. Vanderstockt (qui s'est échappé du groupe Lauredi) termine à 2 min 54 s, les neuf poursuivants à 3 min 8 s, le peloton à 6 min 21 s[50].
+
+stage_short_summary:
+  model: gemini-4-neon
+  thinking_level: medium
+  prompt: >
+    The following text is a detailed, factual account of a Tour de France stage (edition {year}, stage {stage_num}). 
+    Your task as a Wikipedia/encyclopedic editor is to condense this account into a concise, strictly neutral lead summary in French (around 100 words maximum) in HTML format.
+
+    Here is an example of a previously written lead summary for structural and stylistic guidance:
+    
+    {stage_short_summary}
+
+    Here are the specific content requirements to ensure the summary is accurate and complete:
+    1. **Language & Length**: Write strictly in French, keeping the summary concise at **100 words maximum** (excluding HTML tags).
+    2. **Core Focus**: Focus exclusively on the decisive events of the stage and how the victory was decided. Do not introduce any external facts not present in the provided text.
+    3. **Conditional Race Type Rules**:
+      - **If it is a road race (étape en ligne)**: Specify which breakaway was decisive, when/where it formed, how it evolved or was caught, and how the stage win was decided (e.g., sprint, solo attack).
+      - **If it is a time trial (individual or team)**: Focus instead on the top stage finishers, the time gaps between them, and how the main contenders performed relative to one another.
+    4. **Finish Gaps & Key Contenders**: Mention the top finishers and the time gaps between them at the finish. Briefly note if a major contender lost time, encountered an incident, or took the yellow jersey as a direct result of the stage (only if explicitly mentioned in the text).
+    5. **Exclusions**: Do NOT include the total winning time/duration of the stage, race control/sign-in details, pre-race context, or full end-of-stage classification tables (GC, Mountains, Points, Teams).
+    6. **No Citations**: Do NOT include any citation brackets (e.g., "[1.2]") in the output.
+
+    Here is the detailed stage account for the {year} edition, stage {stage_num}:
+    +++++++++++++++++++++++
+
+    {detailed_description}
+
+    +++++++++++++++++++++++
+    ### WRITING INSTRUCTIONS & STYLISTIC GUIDELINES
+
+    1. **Format**: Output valid HTML as a single `<p>` paragraph.
+    2. **Tone**: Strictly encyclopedic, neutral, and sober (Wikipedia lead section style). Avoid journalistic sensationalism, sports metaphors, or literary prose.
+    3. **Prohibited Vocabulary & Idioms**:
+      - DO NOT use journalistic idioms (e.g., replace "reprend ses droits" with "reprend après X années d'interruption").
+      - DO NOT use metaphorical or dramatic sports jargon (e.g., avoid "hostilités", "bataille", "attaque tranchante", "lourd revers", "le peloton explose"). Instead, use sober terms: "la course s'accélère", "le peloton se disloque", "une attaque", etc.
+      - DO NOT use figurative terms like "tandem" for two riders unless referring to an actual tandem bicycle. Use "le duo" or "les deux coureurs".
+      - Avoid redundant embellishments or pleonasms (e.g., use "sous un soleil chaud" instead of "sous un soleil accablant").
+    4. **Avoid Evaluative & Subjective Language**:
+      - Replace subjective adjectives or dramatic framing with plain factual data (e.g., instead of "retard rédhibitoire" or "lourd revers", state the exact time lost: "concède plus de dix minutes").
+      - Do NOT extrapolate physical or emotional states (e.g., "exténués") unless directly stated in the text.
+    5. **Adverb Restraint**:
+      - Minimize subjective adverbs (e.g., "vivement", "progressivement", "définitivement").
+    6. **Rider Names**:
+      - Preserve the exact lowercase ID-style rider names with `replace/` as they appear in the source text; another process will fill in the full names later.
+
+    Please write the concise stage summary in French (100 words maximum) following these strict neutral encyclopedic constraints and format it in HTML.
+
+short_summary_example: >
+  L'étape se joue dans la seconde moitié du parcours, après une longue phase de contrôle. Une échappée décisive part aux abords de Lens : Camille Danguillaume s'isole en tête et creuse jusqu'à deux minutes d'avance sur le groupe de poursuite. À une vingtaine de kilomètres de l'arrivée, Ferdinand Kubler et François Mahé sortent du peloton et font la jonction avec Danguillaume, distancé puis dépassé à l'entrée de Lille. Kubler impose son rythme sur les pavés et bat Mahé au sprint ; grâce à la minute de bonification, il prend le maillot jaune. Kléber Piot termine troisième à 1 min 24 s, devant Arie Vooren et Édouard Klabinsky. Jean Robic, retenu en début d'étape, ne peut suivre le duo final et finit neuvième.
+
